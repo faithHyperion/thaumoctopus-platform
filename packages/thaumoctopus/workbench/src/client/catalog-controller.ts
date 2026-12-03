@@ -1,7 +1,7 @@
 /** State and actions connecting the Workbench catalog to the Control Plane and Plugin Manager. */
 
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PluginInstallRequestId } from '@deepseek-ai/dsh-api-remotes/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { CatalogItem, ControlPlaneClient, ControlPlaneUser, PluginVersionInfo } from './control-plane.ts'

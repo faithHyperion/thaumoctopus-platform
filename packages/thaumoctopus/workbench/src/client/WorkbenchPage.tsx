@@ -8,7 +8,7 @@
  * the bar above it carries the tile label as the way back.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { IconChevronLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkbenchPageComponentProps } from './contract/slots.ts'
 import { WorkbenchCatalog } from './WorkbenchCatalog.tsx'
 import css from './WorkbenchPage.module.css'

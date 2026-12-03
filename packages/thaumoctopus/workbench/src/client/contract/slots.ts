@@ -7,11 +7,11 @@
  * slot carries the ordered, labelled entries, and a keyed slot carries each
  * entry's content, addressed by the same id.
  */
-import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CatalogItem } from '../control-plane.ts'
 import type { WorkbenchCatalogState } from '../catalog-controller.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /**
      * One workbench grid cell glyph. Each list id addresses the matching
