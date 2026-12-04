@@ -75,6 +75,10 @@ export interface WorkbenchPageInjected {
   uninstall: (item: CatalogItem) => Promise<void>
   /** Select a catalog entry and lazily load its published version history. */
   select: (pluginId: string | undefined) => Promise<void>
+  /** Replay the stalled install/update with the scripts the user approved. */
+  approveBuilds: () => Promise<void>
+  /** Dismiss the build-approval dialog and keep the plugin in its failed state. */
+  cancelBuilds: () => Promise<void>
 }
 
 /** Complete props of the workbench page component. */

@@ -45,12 +45,12 @@ export function ThaumoctopusMark({ size }: SidebarBrandMarkOwnerProps) {
 
 /**
  * Conversation hero slot occupant: the mark leading the blank-session
- * headline, adopting the host class that preserves the fish's slot geometry.
+ * headline.
  * @param props - Host-supplied mark presentation.
  * @returns the octopus mark.
  */
-export function ThaumoctopusHeroMark({ size, className }: HeroBrandMarkOwnerProps) {
-  return <OctopusMark size={size} className={className} />
+export function ThaumoctopusHeroMark({ size }: HeroBrandMarkOwnerProps) {
+  return <OctopusMark size={size} />
 }
 
 /**

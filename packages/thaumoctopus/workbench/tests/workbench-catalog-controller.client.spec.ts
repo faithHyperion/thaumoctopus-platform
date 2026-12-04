@@ -355,3 +355,253 @@ it('reports the restored version when an update fails but rolls back cleanly', a
   expect(snapshot.message).toContain('install_failed')
   expect(snapshot.message).toContain('version 1.1.0 was restored')
 })
+
+/** The pnpm scripts the plugin manager blocks before installation. */
+const BUILDS = ['@esbuild/linux-x64@0.21.5', '@swc/core-linux-x64-gnu@1.9.3']
+
+function buildBlockedInstall(): InstallBundleResult {
+  return {
+    ok: true,
+    value: {
+      application: 'failed',
+      error: { code: 'operation-error', diagnostic: 'pnpm blocked install scripts' },
+      pendingBuilds: BUILDS,
+    },
+  }
+}
+
+it('install failing with pendingBuilds enters build-approval instead of a generic failure', async () => {
+  const client = {
+    hasSession: () => true,
+    currentUser: () => USER,
+    catalog: vi.fn(async () => [ITEM]),
+    installGrant: vi.fn(async (_pluginId: string, version: string) => grant(version)),
+  } as unknown as ControlPlaneClient
+  const listBundles = vi.fn(async () => ({
+    ok: true,
+    value: [] as readonly { readonly name: string; readonly installed: boolean; readonly version?: string; readonly enabled: boolean }[],
+  }))
+  const installBundle = vi.fn(async () => buildBlockedInstall())
+  const controller = new WorkbenchCatalogController(
+    client,
+    installBundle,
+    listBundles,
+    vi.fn(async (): Promise<RemoteUpdateResult> => ({ ok: true, value: { from: '1.1.0', to: '1.2.0', result: { application: 'applied' } } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+  )
+  const face = controller.face()
+
+  await face.refresh()
+  await face.install(ITEM)
+
+  const snapshot = face.hooks.catalog.getSnapshot()
+  expect(snapshot.pendingApproval).toEqual({
+    pluginId: ITEM.pluginId,
+    operationType: 'install',
+    pendingBuilds: BUILDS,
+    requestId: expect.any(String),
+    retry: {
+      kind: 'install',
+      spec: `${grant(ITEM.version).packageName}@${grant(ITEM.version).version}`,
+      registry: grant(ITEM.version).registryUrl,
+      authToken: grant(ITEM.version).token,
+      saveExact: true,
+    },
+  })
+  expect(snapshot.message).toBeUndefined()
+  expect(snapshot.operationStates[ITEM.pluginId]).toEqual({ type: 'install', phase: 'failed' })
+  expect(installBundle).toHaveBeenCalledTimes(1)
+})
+
+it('approveBuilds replays the install with approvedBuilds and the same requestId', async () => {
+  const client = {
+    hasSession: () => true,
+    currentUser: () => USER,
+    catalog: vi.fn(async () => [ITEM]),
+    installGrant: vi.fn(async (_pluginId: string, version: string) => grant(version)),
+  } as unknown as ControlPlaneClient
+  const listBundles = vi.fn(async () => ({
+    ok: true,
+    value: [] as readonly { readonly name: string; readonly installed: boolean; readonly version?: string; readonly enabled: boolean }[],
+  }))
+  const successAfterApproval: InstallBundleResult = { ok: true, value: { application: 'applied' } }
+  const installBundle = vi
+    .fn(async () => buildBlockedInstall())
+    .mockResolvedValueOnce(buildBlockedInstall())
+    .mockResolvedValueOnce(successAfterApproval)
+  const controller = new WorkbenchCatalogController(
+    client,
+    installBundle,
+    listBundles,
+    vi.fn(async (): Promise<RemoteUpdateResult> => ({ ok: true, value: { from: '1.1.0', to: '1.2.0', result: { application: 'applied' } } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+  )
+  const face = controller.face()
+
+  await face.refresh()
+  await face.install(ITEM)
+
+  const firstRequestId = face.hooks.catalog.getSnapshot().pendingApproval?.requestId
+  expect(firstRequestId).toBeDefined()
+
+  await face.approveBuilds()
+
+  expect(installBundle).toHaveBeenCalledTimes(2)
+  const calls = installBundle.mock.calls as unknown as [
+    string,
+    { approvedBuilds?: string[]; requestId?: unknown; registry?: string; authToken?: string; saveExact?: boolean },
+  ][]
+  const secondCall = calls[1]!
+  expect(secondCall[0]).toBe(`${grant(ITEM.version).packageName}@${grant(ITEM.version).version}`)
+  expect(secondCall[1].approvedBuilds).toEqual(BUILDS)
+  expect(secondCall[1].requestId).toBe(firstRequestId)
+  expect(secondCall[1].registry).toBe(grant(ITEM.version).registryUrl)
+  expect(secondCall[1].authToken).toBe(grant(ITEM.version).token)
+  expect(secondCall[1].saveExact).toBe(true)
+
+  const after = face.hooks.catalog.getSnapshot()
+  expect(after.pendingApproval).toBeUndefined()
+  expect(after.operationStates[ITEM.pluginId]).toEqual({ type: 'install', phase: 'applied' })
+})
+
+it('cancelBuilds dismisses the approval and does not call install again', async () => {
+  const client = {
+    hasSession: () => true,
+    currentUser: () => USER,
+    catalog: vi.fn(async () => [ITEM]),
+    installGrant: vi.fn(async (_pluginId: string, version: string) => grant(version)),
+  } as unknown as ControlPlaneClient
+  const listBundles = vi.fn(async () => ({
+    ok: true,
+    value: [] as readonly { readonly name: string; readonly installed: boolean; readonly version?: string; readonly enabled: boolean }[],
+  }))
+  const installBundle = vi.fn(async () => buildBlockedInstall())
+  const controller = new WorkbenchCatalogController(
+    client,
+    installBundle,
+    listBundles,
+    vi.fn(async (): Promise<RemoteUpdateResult> => ({ ok: true, value: { from: '1.1.0', to: '1.2.0', result: { application: 'applied' } } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+  )
+  const face = controller.face()
+
+  await face.refresh()
+  await face.install(ITEM)
+  expect(installBundle).toHaveBeenCalledTimes(1)
+
+  await face.cancelBuilds()
+
+  expect(installBundle).toHaveBeenCalledTimes(1)
+  const snapshot = face.hooks.catalog.getSnapshot()
+  expect(snapshot.pendingApproval).toBeUndefined()
+  expect(snapshot.operationStates[ITEM.pluginId]).toEqual({ type: 'install', phase: 'failed' })
+})
+
+it('update retry keeps restoreAuthToken when approving blocked pnpm scripts', async () => {
+  const installedVersion = '1.1.0'
+  const client = {
+    hasSession: () => true,
+    currentUser: () => USER,
+    catalog: vi.fn(async () => [ITEM]),
+    installGrant: vi.fn(async (_pluginId: string, version: string) => grant(version)),
+  } as unknown as ControlPlaneClient
+  const listBundles = vi.fn(async () => ({
+    ok: true,
+    value: [{ name: ITEM.packageName, installed: true, version: installedVersion, enabled: true }],
+  }))
+  const blockedUpdate: RemoteUpdateResult = {
+    ok: true,
+    value: {
+      from: installedVersion,
+      to: ITEM.version,
+      result: {
+        application: 'failed',
+        error: { code: 'operation-error', diagnostic: 'pnpm blocked install scripts' },
+        pendingBuilds: BUILDS,
+      },
+    },
+  }
+  const successUpdate: RemoteUpdateResult = {
+    ok: true,
+    value: { from: installedVersion, to: ITEM.version, result: { application: 'applied' } },
+  }
+  const updateBundle = vi
+    .fn(async () => blockedUpdate)
+    .mockResolvedValueOnce(blockedUpdate)
+    .mockResolvedValueOnce(successUpdate)
+  const controller = new WorkbenchCatalogController(
+    client,
+    vi.fn(async (): Promise<InstallBundleResult> => ({ ok: true, value: { application: 'applied' } })),
+    listBundles,
+    updateBundle,
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+  )
+  const face = controller.face()
+
+  await face.refresh()
+  await face.update(ITEM)
+
+  const firstRequestId = face.hooks.catalog.getSnapshot().pendingApproval?.requestId
+  expect(firstRequestId).toBeDefined()
+  expect(updateBundle).toHaveBeenCalledTimes(1)
+
+  await face.approveBuilds()
+
+  expect(updateBundle).toHaveBeenCalledTimes(2)
+  const calls = updateBundle.mock.calls as unknown as [
+    string,
+    string,
+    { approvedBuilds?: string[]; requestId?: unknown; registry?: string; authToken?: string; restoreAuthToken?: string },
+  ][]
+  const secondCall = calls[1]!
+  expect(secondCall[0]).toBe(ITEM.packageName)
+  expect(secondCall[1]).toBe(ITEM.version)
+  expect(secondCall[2].approvedBuilds).toEqual(BUILDS)
+  expect(secondCall[2].requestId).toBe(firstRequestId)
+  expect(secondCall[2].registry).toBe(grant(ITEM.version).registryUrl)
+  expect(secondCall[2].authToken).toBe(grant(ITEM.version).token)
+  expect(secondCall[2].restoreAuthToken).toBe(grant(installedVersion).token)
+
+  const after = face.hooks.catalog.getSnapshot()
+  expect(after.pendingApproval).toBeUndefined()
+  expect(after.operationStates[ITEM.pluginId]).toEqual({ type: 'update', phase: 'applied' })
+})
+
+it('an ordinary install failure with no pendingBuilds skips the approval flow', async () => {
+  const client = {
+    hasSession: () => true,
+    currentUser: () => USER,
+    catalog: vi.fn(async () => [ITEM]),
+    installGrant: vi.fn(async (_pluginId: string, version: string) => grant(version)),
+  } as unknown as ControlPlaneClient
+  const listBundles = vi.fn(async () => ({
+    ok: true,
+    value: [] as readonly { readonly name: string; readonly installed: boolean; readonly version?: string; readonly enabled: boolean }[],
+  }))
+  const plainFailure: InstallBundleResult = {
+    ok: true,
+    value: { application: 'failed', error: { code: 'registry-error', diagnostic: 'Registry unreachable' } },
+  }
+  const installBundle = vi.fn(async () => plainFailure)
+  const controller = new WorkbenchCatalogController(
+    client,
+    installBundle,
+    listBundles,
+    vi.fn(async (): Promise<RemoteUpdateResult> => ({ ok: true, value: { from: '1.1.0', to: '1.2.0', result: { application: 'applied' } } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+    vi.fn(async (): Promise<RemoteChangeResult> => ({ ok: true, value: { application: 'applied' } })),
+  )
+  const face = controller.face()
+
+  await face.refresh()
+  await face.install(ITEM)
+
+  const snapshot = face.hooks.catalog.getSnapshot()
+  expect(snapshot.pendingApproval).toBeUndefined()
+  expect(snapshot.message).toContain('Registry unreachable')
+  expect(snapshot.operationStates[ITEM.pluginId]).toEqual({ type: 'install', phase: 'failed' })
+})

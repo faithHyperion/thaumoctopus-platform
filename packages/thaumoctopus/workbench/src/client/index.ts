@@ -122,6 +122,8 @@ export function apply(ctx: ClientContext): void {
       setEnabled: catalogFace.setEnabled,
       uninstall: catalogFace.uninstall,
       select: catalogFace.select,
+      approveBuilds: catalogFace.approveBuilds,
+      cancelBuilds: catalogFace.cancelBuilds,
     }),
   }, WorkbenchPage))
 

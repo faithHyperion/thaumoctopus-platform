@@ -47,6 +47,11 @@ export const zh = {
   installLogs: '安装日志',
   noInstallLogs: '暂无安装日志',
   exitCode: '退出码',
+  buildApprovalTitle: '需要允许安装脚本',
+  buildApprovalBody: '以下包的 pnpm 安装脚本被拦下了，它们可能会在你的系统上运行任意代码。允许将对当前 Thaumoctopus 配置文件持久生效。',
+  buildApprovalPackages: '被拦下的包',
+  buildApprovalAllow: '允许并重试',
+  buildApprovalCancel: '取消',
 } satisfies Record<string, string>
 
 /** The workbench namespace key union. */
@@ -96,4 +101,9 @@ export const en = {
   installLogs: 'Install logs',
   noInstallLogs: 'No install logs',
   exitCode: 'Exit code',
+  buildApprovalTitle: 'Install scripts need permission',
+  buildApprovalBody: "The pnpm install scripts of the following packages were blocked — they can run arbitrary code on your machine. Allowing them persists permission in your Thaumoctopus profile's settings.",
+  buildApprovalPackages: 'Blocked packages',
+  buildApprovalAllow: 'Allow and retry',
+  buildApprovalCancel: 'Cancel',
 } satisfies Record<WorkbenchKey, string>

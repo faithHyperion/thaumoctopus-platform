@@ -22,7 +22,8 @@ const TILE_GLYPH_SIZE = 24
  * @returns the page element tree.
  */
 export function WorkbenchPage({
-  renderSlot, useTiles, useCatalog, login, logout, refresh, install, update, confirmRestart, setEnabled, uninstall, select, t,
+  renderSlot, useTiles, useCatalog, login, logout, refresh, install, update, confirmRestart, setEnabled,
+  uninstall, select, approveBuilds, cancelBuilds, t,
 }: WorkbenchPageComponentProps) {
   const tiles = useTiles(snapshot => snapshot)
   const openablePluginIds = useMemo(() => new Set(tiles.map(tile => tile.id)), [tiles])
@@ -70,6 +71,8 @@ export function WorkbenchPage({
         setEnabled={setEnabled}
         uninstall={uninstall}
         select={select}
+        approveBuilds={approveBuilds}
+        cancelBuilds={cancelBuilds}
         t={t}
       />
       {tiles.length === 0

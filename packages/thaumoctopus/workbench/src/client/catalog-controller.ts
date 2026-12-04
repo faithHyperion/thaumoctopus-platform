@@ -10,7 +10,13 @@ import type { HostSupervisorStatus } from './supervisor.ts'
 export interface InstallBundleCall {
   (
     spec: string,
-    options: { registry?: string; authToken?: string; saveExact?: boolean; requestId?: PluginInstallRequestId },
+    options: {
+      registry?: string
+      authToken?: string
+      saveExact?: boolean
+      requestId?: PluginInstallRequestId
+      approvedBuilds?: string[]
+    },
   ): Promise<InstallBundleResult>
 }
 
@@ -27,6 +33,7 @@ export interface UpdateBundleCall {
       authToken?: string
       restoreAuthToken?: string
       requestId?: PluginInstallRequestId
+      approvedBuilds?: string[]
     },
   ): Promise<RemoteUpdateResult>
 }
@@ -62,6 +69,7 @@ export interface RemoteChangeResult {
   readonly value?: {
     readonly application?: 'applied' | 'restart-required' | 'failed' | 'cancelled' | 'overridden'
     readonly error?: { readonly code?: string; readonly diagnostic?: string }
+    readonly pendingBuilds?: readonly string[]
   }
   readonly error?: { readonly message?: string }
 }
@@ -74,6 +82,7 @@ export interface RemoteUpdateResult {
     readonly result: {
       readonly application?: 'applied' | 'restart-required' | 'failed' | 'cancelled' | 'overridden'
       readonly error?: { readonly code?: string; readonly diagnostic?: string }
+      readonly pendingBuilds?: readonly string[]
     }
     readonly restore?: {
       readonly application?: 'applied' | 'restart-required' | 'failed' | 'cancelled' | 'overridden'
@@ -89,6 +98,7 @@ export type InstallBundleResult =
       readonly application?: 'applied' | 'restart-required' | 'failed' | 'cancelled' | 'overridden'
       readonly error?: { readonly code?: string; readonly diagnostic?: string }
       readonly warnings?: readonly string[]
+      readonly pendingBuilds?: readonly string[]
     }
   }
   | { readonly ok: false; readonly error: { readonly message?: string } }
@@ -122,6 +132,34 @@ interface PendingVerify {
   readonly type: WorkbenchOperationType
   readonly startedAt: number
 }
+
+/** An install / update stalled waiting for the user to approve pnpm scripts. */
+export interface WorkbenchBuildApproval {
+  readonly pluginId: string
+  readonly operationType: Extract<WorkbenchOperationType, 'install' | 'update'>
+  readonly pendingBuilds: readonly string[]
+  readonly requestId: PluginInstallRequestId
+  /** Retry plan — approved scripts are appended to this on allow. */
+  readonly retry: BuildApprovalRetry
+}
+
+/** Call parameters to replay once the user approves the scripts. */
+export type BuildApprovalRetry =
+  | {
+    readonly kind: 'install'
+    readonly spec: string
+    readonly registry?: string
+    readonly authToken?: string
+    readonly saveExact?: boolean
+  }
+  | {
+    readonly kind: 'update'
+    readonly name: string
+    readonly version: string
+    readonly registry?: string
+    readonly authToken?: string
+    readonly restoreAuthToken?: string
+  }
 
 const PENDING_VERIFY_KEY = 'thaumoctopus.workbench.pendingVerify'
 const PENDING_VERIFY_TIMEOUT_MS = 120_000
@@ -159,6 +197,7 @@ export interface WorkbenchCatalogState {
   readonly selectedPluginId: string | undefined
   readonly versionHistories: Readonly<Record<string, readonly PluginVersionInfo[]>>
   readonly logs: Readonly<Record<string, readonly WorkbenchLogRun[]>>
+  readonly pendingApproval: WorkbenchBuildApproval | undefined
 }
 
 const INITIAL: WorkbenchCatalogState = {
@@ -171,6 +210,7 @@ const INITIAL: WorkbenchCatalogState = {
   selectedPluginId: undefined,
   versionHistories: {},
   logs: {},
+  pendingApproval: undefined,
 }
 
 export class WorkbenchCatalogController {
@@ -213,6 +253,8 @@ export class WorkbenchCatalogController {
     uninstall: (item: CatalogItem) => Promise<void>
     select: (pluginId: string | undefined) => Promise<void>
     confirmRestart: (item: CatalogItem) => Promise<void>
+    approveBuilds: () => Promise<void>
+    cancelBuilds: () => Promise<void>
   } {
     return {
       hooks: { catalog: this.store },
@@ -225,6 +267,8 @@ export class WorkbenchCatalogController {
       uninstall: item => this.uninstall(item),
       select: pluginId => this.select(pluginId),
       confirmRestart: item => this.confirmRestart(item),
+      approveBuilds: () => this.approveBuilds(),
+      cancelBuilds: () => this.cancelBuilds(),
     }
   }
 
@@ -391,11 +435,16 @@ export class WorkbenchCatalogController {
     return false
   }
 
+  /**
+   * Runs the initial install. If the pnpm run failed leaving undecided scripts, records the
+   * request parameters as a retry plan and surfaces a build-approval dialog instead of a
+   * generic failure.
+   */
   private async install(item: CatalogItem): Promise<void> {
     const requestId = randomUUID() as PluginInstallRequestId
     this.activeRequests.set(requestId, item.pluginId)
     this.startOperation(item.pluginId, 'install')
-    this.patch({ logs: { ...this.store.getSnapshot().logs, [item.pluginId]: [] } })
+    this.patch({ logs: { ...this.store.getSnapshot().logs, [item.pluginId]: [] }, pendingApproval: undefined })
     try {
       const grant = await this.client.installGrant(item.pluginId, item.version)
       const result = await this.installBundle(`${grant.packageName}@${grant.version}`, {
@@ -404,6 +453,15 @@ export class WorkbenchCatalogController {
         saveExact: true,
         requestId,
       })
+      if (await this.checkPendingBuildsInstall(item.pluginId, requestId, 'install', result, {
+        kind: 'install',
+        spec: `${grant.packageName}@${grant.version}`,
+        registry: grant.registryUrl,
+        authToken: grant.token,
+        saveExact: true,
+      })) {
+        return
+      }
       this.settleCallResult(item.pluginId, 'install', result)
       await this.syncInstalledStates()
       if (result.ok && result.value.application === 'restart-required') {
@@ -416,13 +474,17 @@ export class WorkbenchCatalogController {
     }
   }
 
+  /**
+   * Runs the initial update. When pnpm scripts need approval the request is retried from
+   * {@link approveBuilds}; this entry only records the retry plan and pending list.
+   */
   private async update(item: CatalogItem): Promise<void> {
     const installed = this.store.getSnapshot().installedStates[item.packageName]
     if (installed === undefined) throw new Error('This plugin is not installed')
     const requestId = randomUUID() as PluginInstallRequestId
     this.activeRequests.set(requestId, item.pluginId)
     this.startOperation(item.pluginId, 'update')
-    this.patch({ logs: { ...this.store.getSnapshot().logs, [item.pluginId]: [] } })
+    this.patch({ logs: { ...this.store.getSnapshot().logs, [item.pluginId]: [] }, pendingApproval: undefined })
     try {
       const [targetGrant, restoreGrant] = await Promise.all([
         this.client.installGrant(item.pluginId, item.version),
@@ -434,6 +496,13 @@ export class WorkbenchCatalogController {
         restoreAuthToken: restoreGrant.token,
         requestId,
       })
+      if (await this.checkPendingBuildsUpdate(item.pluginId, requestId, answer, item.packageName, item.version, {
+        registry: targetGrant.registryUrl,
+        authToken: targetGrant.token,
+        restoreAuthToken: restoreGrant.token,
+      })) {
+        return
+      }
       if (!answer.ok || answer.value === undefined) {
         throw new Error(answer.error?.message ?? 'The plugin update failed')
       }
@@ -456,6 +525,94 @@ export class WorkbenchCatalogController {
     } finally {
       this.activeRequests.delete(requestId)
     }
+  }
+
+  /**
+   * Replays the stalled install or update with the exact scripts the user approved.
+   * Preserves the original requestId so logs stay contiguous with the initial attempt.
+   */
+  private async approveBuilds(): Promise<void> {
+    const pending = this.store.getSnapshot().pendingApproval
+    if (pending === undefined) return
+    this.activeRequests.set(pending.requestId, pending.pluginId)
+    this.startOperation(pending.pluginId, pending.operationType)
+    this.patch({ pendingApproval: undefined, message: undefined })
+    try {
+      switch (pending.retry.kind) {
+        case 'install': {
+          const { retry } = pending
+          const options = {
+            ...(retry.registry === undefined ? {} : { registry: retry.registry }),
+            ...(retry.authToken === undefined ? {} : { authToken: retry.authToken }),
+            ...(retry.saveExact === undefined ? {} : { saveExact: retry.saveExact }),
+            requestId: pending.requestId,
+            approvedBuilds: [...pending.pendingBuilds],
+          }
+          const result = await this.installBundle(retry.spec, options)
+          if (result.ok && result.value.error?.code === 'stale-approval') {
+            // The scripts were already decided; retry once without approval to refresh the pending list.
+            return this.refreshPendingBuildsInstall(pending.pluginId, retry)
+          }
+          this.settleCallResult(pending.pluginId, pending.operationType, result)
+          await this.syncInstalledStates()
+          if (result.ok && result.value.application === 'restart-required') {
+            this.patchOperationPhase(pending.pluginId, pending.operationType, 'restart-required')
+          }
+          return
+        }
+        case 'update': {
+          const { retry } = pending
+          const options = {
+            ...(retry.registry === undefined ? {} : { registry: retry.registry }),
+            ...(retry.authToken === undefined ? {} : { authToken: retry.authToken }),
+            ...(retry.restoreAuthToken === undefined ? {} : { restoreAuthToken: retry.restoreAuthToken }),
+            requestId: pending.requestId,
+            approvedBuilds: [...pending.pendingBuilds],
+          }
+          const answer = await this.updateBundle(retry.name, retry.version, options)
+          if (answer.ok && answer.value?.result.error?.code === 'stale-approval') {
+            return this.refreshPendingBuildsUpdate(pending.pluginId, retry)
+          }
+          if (!answer.ok || answer.value === undefined) {
+            throw new Error(answer.error?.message ?? 'The plugin update failed')
+          }
+          const installed = this.store.getSnapshot().installedStates[retry.name]
+          const { result, restore } = answer.value
+          const rolledBack = restore !== undefined
+            && (restore.application === 'applied' || restore.application === 'restart-required')
+          if ((result.application === 'failed' || result.application === 'cancelled') && rolledBack) {
+            const reason = result.error?.diagnostic ?? result.error?.code ?? 'The plugin update failed'
+            this.failOperation(pending.pluginId, pending.operationType, new Error(
+              `${reason}; version ${installed?.version ?? 'the previous one'} was restored`,
+            ))
+            return
+          }
+          this.settleChangeResult(pending.pluginId, pending.operationType, result)
+          await this.syncInstalledStates()
+          if (answer.value.result.application === 'restart-required') {
+            this.patchOperationPhase(pending.pluginId, pending.operationType, 'restart-required')
+          }
+          return
+        }
+      }
+    } catch (error) {
+      this.failOperation(pending.pluginId, pending.operationType, error)
+    } finally {
+      this.activeRequests.delete(pending.requestId)
+    }
+  }
+
+  /** Abandons the pending build approval; the plugin stays in its failed state. */
+  private async cancelBuilds(): Promise<void> {
+    const pending = this.store.getSnapshot().pendingApproval
+    if (pending === undefined) return
+    this.patch({
+      pendingApproval: undefined,
+      operationStates: {
+        ...this.store.getSnapshot().operationStates,
+        [pending.pluginId]: { type: pending.operationType, phase: 'failed' },
+      },
+    })
   }
 
   private async setEnabled(item: CatalogItem, enabled: boolean): Promise<void> {
@@ -553,6 +710,112 @@ export class WorkbenchCatalogController {
       },
       message: messageOf(error),
     })
+  }
+
+  /** True when the result carried scripts awaiting approval (state surfaced to the UI). */
+  private async checkPendingBuildsInstall(
+    pluginId: string,
+    requestId: PluginInstallRequestId,
+    operationType: 'install' | 'update',
+    result: InstallBundleResult,
+    retry: BuildApprovalRetry,
+  ): Promise<boolean> {
+    if (!result.ok) return false
+    const pending = result.value.pendingBuilds
+    if (pending === undefined || pending.length === 0) return false
+    this.patch({
+      operationStates: {
+        ...this.store.getSnapshot().operationStates,
+        [pluginId]: { type: operationType, phase: 'failed' },
+      },
+      pendingApproval: { pluginId, operationType, pendingBuilds: pending, requestId, retry },
+    })
+    return true
+  }
+
+  /** True when the update's inner result carried scripts awaiting approval (state surfaced to the UI). */
+  private async checkPendingBuildsUpdate(
+    pluginId: string,
+    requestId: PluginInstallRequestId,
+    answer: RemoteUpdateResult,
+    _name: string,
+    _version: string,
+    retryPartial: { registry?: string; authToken?: string; restoreAuthToken?: string },
+  ): Promise<boolean> {
+    if (!answer.ok || answer.value === undefined) return false
+    const pending = answer.value.result.pendingBuilds
+    if (pending === undefined || pending.length === 0) return false
+    this.patch({
+      operationStates: {
+        ...this.store.getSnapshot().operationStates,
+        [pluginId]: { type: 'update', phase: 'failed' },
+      },
+      pendingApproval: {
+        pluginId,
+        operationType: 'update',
+        pendingBuilds: pending,
+        requestId,
+        retry: { kind: 'update', name: _name, version: _version, ...retryPartial },
+      },
+    })
+    return true
+  }
+
+  /** Re-fires the install with no approvedBuilds so the plugin manager refreshes its pending list. */
+  private async refreshPendingBuildsInstall(pluginId: string, retry: BuildApprovalRetry): Promise<void> {
+    if (retry.kind !== 'install') return
+    const requestId = randomUUID() as PluginInstallRequestId
+    this.activeRequests.set(requestId, pluginId)
+    try {
+      const options = {
+        ...(retry.registry === undefined ? {} : { registry: retry.registry }),
+        ...(retry.authToken === undefined ? {} : { authToken: retry.authToken }),
+        ...(retry.saveExact === undefined ? {} : { saveExact: retry.saveExact }),
+        requestId,
+      }
+      const result = await this.installBundle(retry.spec, options)
+      if (await this.checkPendingBuildsInstall(pluginId, requestId, 'install', result, retry)) {
+        return
+      }
+      this.settleCallResult(pluginId, 'install', result)
+      await this.syncInstalledStates()
+    } catch (error) {
+      this.failOperation(pluginId, 'install', error)
+    } finally {
+      this.activeRequests.delete(requestId)
+    }
+  }
+
+  private async refreshPendingBuildsUpdate(pluginId: string, retry: BuildApprovalRetry): Promise<void> {
+    if (retry.kind !== 'update') return
+    const requestId = randomUUID() as PluginInstallRequestId
+    this.activeRequests.set(requestId, pluginId)
+    try {
+      const options = {
+        ...(retry.registry === undefined ? {} : { registry: retry.registry }),
+        ...(retry.authToken === undefined ? {} : { authToken: retry.authToken }),
+        ...(retry.restoreAuthToken === undefined ? {} : { restoreAuthToken: retry.restoreAuthToken }),
+        requestId,
+      }
+      const answer = await this.updateBundle(retry.name, retry.version, options)
+      const retryPartial = {
+        ...(retry.registry === undefined ? {} : { registry: retry.registry }),
+        ...(retry.authToken === undefined ? {} : { authToken: retry.authToken }),
+        ...(retry.restoreAuthToken === undefined ? {} : { restoreAuthToken: retry.restoreAuthToken }),
+      }
+      if (await this.checkPendingBuildsUpdate(pluginId, requestId, answer, retry.name, retry.version, retryPartial)) {
+        return
+      }
+      if (!answer.ok || answer.value === undefined) {
+        throw new Error(answer.error?.message ?? 'The plugin update failed')
+      }
+      this.settleChangeResult(pluginId, 'update', answer.value.result)
+      await this.syncInstalledStates()
+    } catch (error) {
+      this.failOperation(pluginId, 'update', error)
+    } finally {
+      this.activeRequests.delete(requestId)
+    }
   }
 
   private patch(next: Partial<WorkbenchCatalogState>): void {

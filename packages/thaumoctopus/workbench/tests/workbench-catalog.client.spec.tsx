@@ -38,6 +38,7 @@ function fixture(state: Partial<WorkbenchCatalogState> = {}) {
     selectedPluginId: undefined,
     versionHistories: {},
     logs: {},
+    pendingApproval: undefined,
     ...state,
   })
   const actions = {
@@ -50,6 +51,8 @@ function fixture(state: Partial<WorkbenchCatalogState> = {}) {
     setEnabled: vi.fn(async () => {}),
     uninstall: vi.fn(async () => {}),
     select: vi.fn(async () => {}),
+    approveBuilds: vi.fn(async () => {}),
+    cancelBuilds: vi.fn(async () => {}),
   }
   const openTile = vi.fn()
   const view = render(

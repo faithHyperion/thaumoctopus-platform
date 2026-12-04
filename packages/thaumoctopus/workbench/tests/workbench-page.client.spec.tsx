@@ -39,6 +39,7 @@ function fixture(tiles: readonly WorkbenchTileMetadata[] = []) {
   const catalog = createSnapshotStore<WorkbenchCatalogState>({
     status: 'anonymous', user: undefined, items: [], message: undefined,
     operationStates: {}, installedStates: {}, selectedPluginId: undefined, versionHistories: {}, logs: {},
+    pendingApproval: undefined,
   })
   const props = {
     t: makeTranslate(en),
@@ -53,6 +54,8 @@ function fixture(tiles: readonly WorkbenchTileMetadata[] = []) {
     setEnabled: vi.fn(async () => {}),
     uninstall: vi.fn(async () => {}),
     select: vi.fn(async () => {}),
+    approveBuilds: vi.fn(async () => {}),
+    cancelBuilds: vi.fn(async () => {}),
     renderSlot: renderSlot as WorkbenchPageComponentProps['renderSlot'],
   } as WorkbenchPageComponentProps
   return { props, store, catalog }

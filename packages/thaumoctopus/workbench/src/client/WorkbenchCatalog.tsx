@@ -14,7 +14,6 @@ import {
   IconUserOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import semver from 'semver'
 import type { CatalogItem } from './control-plane.ts'
 import type {
   WorkbenchCatalogState, WorkbenchOperationState, WorkbenchPackageAction,
@@ -34,13 +33,16 @@ interface WorkbenchCatalogProps extends PropsLocale<'workbench'> {
   readonly setEnabled: (item: CatalogItem, enabled: boolean) => Promise<void>
   readonly uninstall: (item: CatalogItem) => Promise<void>
   readonly select: (pluginId: string | undefined) => Promise<void>
+  readonly approveBuilds: () => Promise<void>
+  readonly cancelBuilds: () => Promise<void>
 }
 
 const DEFAULT_EMAIL = process.env.DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL ?? ''
 const DEFAULT_PASSWORD = process.env.DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD ?? ''
 
 export function WorkbenchCatalog({
-  useCatalog, openablePluginIds, openTile, login, logout, refresh, install, update, confirmRestart, setEnabled, uninstall, select, t,
+  useCatalog, openablePluginIds, openTile, login, logout, refresh, install, update, confirmRestart, setEnabled,
+  uninstall, select, approveBuilds, cancelBuilds, t,
 }: WorkbenchCatalogProps) {
   const state = useCatalog(snapshot => snapshot)
   const [email, setEmail] = useState(DEFAULT_EMAIL)
@@ -50,6 +52,8 @@ export function WorkbenchCatalog({
   const [failedIcons, setFailedIcons] = useState<ReadonlySet<string>>(new Set())
 
   useEffect(() => { void refresh() }, [refresh])
+
+  const pending = state.pendingApproval
 
   const categories = useMemo(() => {
     const values = new Set<string>()
@@ -166,6 +170,7 @@ export function WorkbenchCatalog({
                       const action = packageAction(item.version, installed?.version)
                       const operation = state.operationStates[item.pluginId]
                       const running = operation?.phase === 'running'
+                      const approvalLocked = pending !== undefined && pending.pluginId === item.pluginId
                       const openable = installed?.enabled === true && openablePluginIds.has(item.pluginId)
                       return (
                         <article className={css.catalogCard} key={item.pluginId}>
@@ -232,7 +237,7 @@ export function WorkbenchCatalog({
                               <button
                                 type="button"
                                 className={css.installButton}
-                                disabled={running}
+                                disabled={running || approvalLocked}
                                 onClick={() => { void (action === 'update' ? update(item) : install(item)) }}
                               >
                                 <IconDownloadOutlineRegular size={14} />
@@ -299,6 +304,35 @@ export function WorkbenchCatalog({
                     >
                       {t('confirmRestart')}
                     </button>
+                  </div>
+                </div>
+              )}
+
+              {pending !== undefined && (
+                <div className={css.restartOverlay} role="alertdialog" aria-modal="true">
+                  <div className={css.restartDialog}>
+                    <h3>{t('buildApprovalTitle')}</h3>
+                    <p>{t('buildApprovalBody')}</p>
+                    <h4 style={{ margin: '10px 0 4px', fontSize: '13px' }}>{t('buildApprovalPackages')}</h4>
+                    <ul style={{ margin: 0, paddingLeft: 18, fontSize: '12px' }}>
+                      {pending.pendingBuilds.map(pkg => <li key={pkg}>{pkg}</li>)}
+                    </ul>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className={css.catalogAction}
+                        onClick={() => { void cancelBuilds() }}
+                      >
+                        {t('buildApprovalCancel')}
+                      </button>
+                      <button
+                        type="button"
+                        className={css.installButton}
+                        onClick={() => { void approveBuilds() }}
+                      >
+                        {t('buildApprovalAllow')}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -380,7 +414,24 @@ function packageAction(
   installedVersion: string | undefined,
 ): WorkbenchPackageAction {
   if (installedVersion === undefined) return 'install'
-  return semver.lt(installedVersion, catalogVersion) ? 'update' : 'installed'
+  return versionLt(installedVersion, catalogVersion) ? 'update' : 'installed'
+}
+
+/**
+ * Compares two dotted version strings (e.g. "1.1.0" vs "1.2.0") without a semver
+ * dependency. Returns `true` when `a` is strictly older than `b`. Ignores
+ * pre-release and build metadata — caller's catalog versions do not carry them.
+ */
+function versionLt(a: string, b: string): boolean {
+  const pa = a.split('.').map(n => Number.parseInt(n, 10) || 0)
+  const pb = b.split('.').map(n => Number.parseInt(n, 10) || 0)
+  const len = Math.max(pa.length, pb.length)
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] ?? 0
+    const vb = pb[i] ?? 0
+    if (va !== vb) return va < vb
+  }
+  return false
 }
 
 function operationLabel(
