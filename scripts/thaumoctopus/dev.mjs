@@ -20,8 +20,8 @@ const env = {
   DSH_CLIENT_TITLE: product.productName,
   // Keep the local sign-in defaults when the client-artifact watchers rebuild
   // the Workbench bundle. Production builds omit these values.
-  DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL: 'admin@example.com',
-  DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD: 'local-dev-admin-password-20261103',
+  DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL: 'zxx@example.com',
+  DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD: 'Octopus-Workbench-2026',
 }
 
 const devArgs = ['--import', 'tsx/esm', 'scripts/dev-web.ts', '--no-serve']

@@ -59,7 +59,7 @@ export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager']
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-workbench: dictionaries')
   const t = ctx.locale.bind(NS)
-  const controlPlaneUrl = (process.env.DSH_CLIENT_THAUMOCTOPUS_CONTROL_PLANE_URL ?? 'http://localhost:18080').replace(/\/+$/, '')
+  const controlPlaneUrl = (process.env.DSH_CLIENT_THAUMOCTOPUS_CONTROL_PLANE_URL ?? 'http://152.136.247.136:52001').replace(/\/+$/, '')
   const supervisor = new HostSupervisorClient(supervisorBaseUrl())
   const catalogController = new WorkbenchCatalogController(
     new ControlPlaneClient(controlPlaneUrl),

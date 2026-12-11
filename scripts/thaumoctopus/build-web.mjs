@@ -9,8 +9,8 @@ const buildWorkbench = () => spawn('pnpm', ['--filter', '@thaumoctopus/workbench
   shell: platform() === 'win32',
   env: {
     ...process.env,
-    DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL: 'admin@example.com',
-    DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD: 'local-dev-admin-password-20261103',
+    DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL: 'zxx@example.com',
+    DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD: 'Octopus-Workbench-2026',
   },
 })
 
@@ -19,8 +19,8 @@ const buildWeb = () => spawn('pnpm', ['run', 'build:web'], {
   shell: platform() === 'win32',
   env: {
     ...process.env,
-    DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL: 'admin@example.com',
-    DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD: 'local-dev-admin-password-20261103',
+    DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL: 'zxx@example.com',
+    DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD: 'Octopus-Workbench-2026',
   },
 })
 
