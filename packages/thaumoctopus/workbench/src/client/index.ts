@@ -64,7 +64,8 @@ export function apply(ctx: ClientContext): void {
   const catalogController = new WorkbenchCatalogController(
     new ControlPlaneClient(controlPlaneUrl),
     (spec, options) => ctx.remote.pluginManager.installBundle(spec, options),
-    () => ctx.remote.pluginManager.listBundles(),
+    // Remote validates the declared parameter count, so the optional options bag must be passed explicitly.
+    () => ctx.remote.pluginManager.listBundles({}),
     (name, version, options) => ctx.remote.pluginManager.updateBundle(name, version, options),
     (name, enabled) => ctx.remote.pluginManager.setBundleEnabled(name, enabled),
     name => ctx.remote.pluginManager.removeBundle(name),
