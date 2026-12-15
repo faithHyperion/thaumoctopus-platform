@@ -10,10 +10,13 @@
 # 屏蔽 DSH 自带的 DeepSeek 引导：账号/充值欢迎窗（桌面壳）与浏览器端的
 # "添加 API Key"首启弹窗。Thaumoctopus 的账号体系接入前，这些引导对产品
 # 无意义。patch 会整体替换目标行的 config，未列出的字段回落到 schema 默认值。
+# 意见反馈的去向：默认指向 DSH 官方的飞书问卷，这里改为 Thaumoctopus 工作台
+# 后端的收集入口。占位地址待对应页面就绪后替换（schema 要求 https）。
 - id: ui-settings-account
   config:
     step: done
     completion: skipped
+    contactFormUrl: https://api.thaumoctopus.com/feedback
 - id: ui-settings-models
   config:
     credentialOnboarding: false
