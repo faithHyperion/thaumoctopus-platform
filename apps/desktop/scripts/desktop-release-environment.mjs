@@ -6,6 +6,29 @@ export const DESKTOP_APP_ID_ENV = 'DSH_DESKTOP_APP_ID'
 /** Environment variable that supplies electron-builder's macOS certificate qualifier. */
 export const MACOS_SIGNING_IDENTITY_ENV = 'DSH_DESKTOP_MACOS_SIGNING_IDENTITY'
 
+/** Environment variable that supplies the installed product name. */
+export const DESKTOP_PRODUCT_NAME_ENV = 'DSH_DESKTOP_PRODUCT_NAME'
+
+/** Environment variable that supplies the URL scheme the installed client claims. */
+export const DESKTOP_URL_SCHEME_ENV = 'DSH_DESKTOP_URL_SCHEME'
+
+/** Environment variable that supplies the profile directory name the installed client owns. */
+export const DESKTOP_PROFILE_NAME_ENV = 'DSH_DESKTOP_PROFILE_NAME'
+
+/** Environment variable that supplies the default Harness home directory name of the installed client. */
+export const DESKTOP_HOME_DIR_NAME_ENV = 'DSH_DESKTOP_HOME_DIR_NAME'
+
+/** Environment variable that supplies the installer filename prefix. */
+export const DESKTOP_ARTIFACT_PREFIX_ENV = 'DSH_DESKTOP_ARTIFACT_PREFIX'
+
+const OFFICIAL_PRODUCT = {
+  productName: 'DeepSeek Harness',
+  urlScheme: 'dsh',
+  profileName: 'desktop',
+  homeDirName: '.dsh',
+  artifactPrefix: 'deepseek-harness',
+}
+
 /** Environment variable that supplies the expected Apple Developer Team ID. */
 export const MACOS_TEAM_ID_ENV = 'DSH_DESKTOP_MACOS_TEAM_ID'
 
@@ -53,6 +76,55 @@ export function resolveNpmRegistry(env) {
     throw new Error(`desktop release environment: ${NPM_REGISTRY_ENV} must be an HTTPS origin without credentials, path, query, or fragment`)
   }
   return url.origin
+}
+
+/**
+ * Resolve the identity an installed product client claims on a shared machine.
+ *
+ * Every value defaults to the official one, so an unset environment packages
+ * the official client. A product build must set all five together: the
+ * installer directory, the user data directory, the deep-link registration,
+ * the profile directory, and the Harness home are what keep two installed
+ * clients from sharing state.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @returns {{ productName: string, urlScheme: string, profileName: string, homeDirName: string, artifactPrefix: string, official: boolean }} Product identity.
+ */
+export function resolveDesktopProductEnvironment(env) {
+  const productName = env[DESKTOP_PRODUCT_NAME_ENV]?.trim() || OFFICIAL_PRODUCT.productName
+  if (/[\\/:*?"<>|]/u.test(productName)) {
+    throw new Error(`desktop release environment: ${DESKTOP_PRODUCT_NAME_ENV} must name a directory`)
+  }
+  const urlScheme = env[DESKTOP_URL_SCHEME_ENV]?.trim() || OFFICIAL_PRODUCT.urlScheme
+  if (!/^[a-z][a-z0-9+.-]*$/u.test(urlScheme)) {
+    throw new Error(`desktop release environment: ${DESKTOP_URL_SCHEME_ENV} must be a lowercase URL scheme`)
+  }
+  const profileName = pathSegment(env, DESKTOP_PROFILE_NAME_ENV, OFFICIAL_PRODUCT.profileName)
+  const homeDirName = pathSegment(env, DESKTOP_HOME_DIR_NAME_ENV, OFFICIAL_PRODUCT.homeDirName)
+  const artifactPrefix = env[DESKTOP_ARTIFACT_PREFIX_ENV]?.trim() || OFFICIAL_PRODUCT.artifactPrefix
+  if (!/^[a-z0-9][a-z0-9-]*$/u.test(artifactPrefix)) {
+    throw new Error(`desktop release environment: ${DESKTOP_ARTIFACT_PREFIX_ENV} must be lowercase letters, digits, and hyphens`)
+  }
+  const official = productName === OFFICIAL_PRODUCT.productName
+    && urlScheme === OFFICIAL_PRODUCT.urlScheme
+    && profileName === OFFICIAL_PRODUCT.profileName
+    && homeDirName === OFFICIAL_PRODUCT.homeDirName
+    && artifactPrefix === OFFICIAL_PRODUCT.artifactPrefix
+  return { productName, urlScheme, profileName, homeDirName, artifactPrefix, official }
+}
+
+/**
+ * Read one directory name that must stay a single path segment.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @param {string} name - Environment variable to read.
+ * @param {string} fallback - Official value used when the variable is unset or blank.
+ * @returns {string} The directory name.
+ */
+function pathSegment(env, name, fallback) {
+  const value = env[name]?.trim() || fallback
+  if (value === '.' || value === '..' || /[\\/]/u.test(value)) {
+    throw new Error(`desktop release environment: ${name} must be a single directory name`)
+  }
+  return value
 }
 
 /**

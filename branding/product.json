@@ -12,6 +12,13 @@
   "registryUrl": "https://registry.thaumoctopus.com",
   "defaultProfile": "thaumoctopus",
   "locale": "zh-CN",
+  "desktop": {
+    "appId": "com.thaumoctopus.desktop",
+    "urlScheme": "thaumoctopus",
+    "profileName": "desktop",
+    "homeDirName": ".thaumoctopus",
+    "artifactPrefix": "thaumoctopus"
+  },
   "theme": {
     "logo": "./logo.svg",
     "favicon": "./favicon.ico",

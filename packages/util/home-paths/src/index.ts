@@ -11,6 +11,14 @@ import { basename, dirname, join, resolve } from 'node:path'
 /** Directory name for the default DeepSeek Harness home under the OS home. */
 export const DSH_HOME_DIR_NAME = '.dsh'
 
+/**
+ * Environment variable that renames the default Harness home directory.
+ *
+ * An installed product client sets it so its data root never shares the
+ * official client's `~/.dsh`; `$DSH_HOME` still wins over this default.
+ */
+export const DSH_HOME_DIR_NAME_ENV = 'DSH_HOME_DIR_NAME'
+
 /** Stable user-facing display form for the default DeepSeek Harness home. */
 export const DEFAULT_DSH_HOME_DISPLAY = `~/${DSH_HOME_DIR_NAME}`
 
@@ -64,11 +72,20 @@ export async function canonicalizeWatchPath(path: string): Promise<string> {
 }
 
 /**
+ * Resolve the default Harness home directory name, honouring the product override.
+ * @returns the directory name under the OS home; `$DSH_HOME_DIR_NAME` when nonblank, otherwise `.dsh`.
+ */
+function defaultHomeDirectoryName(): string {
+  const configured = process.env[DSH_HOME_DIR_NAME_ENV]?.trim()
+  return configured === undefined || configured === '' ? DSH_HOME_DIR_NAME : configured
+}
+
+/**
  * Resolve the default DeepSeek Harness home using Node's platform path rules.
  * @returns the absolute default harness home path.
  */
 export function defaultDshHome(): string {
-  return join(homedir(), DSH_HOME_DIR_NAME)
+  return join(homedir(), defaultHomeDirectoryName())
 }
 
 /**
@@ -217,12 +234,13 @@ export function dshPath(location: DshHomeCategory | DshPathLocation, ...segments
  * Describe a resolved harness home symbolically for user-facing display.
  *
  * It never returns an absolute machine path: the default home is labelled
- * `~/.dsh`, and any configured home is labelled `$DSH_HOME`.
+ * `~/<directory name>`, and any configured home is labelled `$DSH_HOME`.
  * @param resolvedHome - the absolute path returned by {@link resolveDshHome}.
- * @returns `~/.dsh` for the default home, otherwise `$DSH_HOME`.
+ * @returns `~/.dsh` for the official default home, otherwise `$DSH_HOME`.
  */
 export function dshHomeDisplay(resolvedHome: string): string {
-  return rootDisplay(resolvedHome, defaultDshHome(), DEFAULT_DSH_HOME_DISPLAY, DSH_HOME_ENV)
+  const defaultRoot = defaultDshHome()
+  return rootDisplay(resolvedHome, defaultRoot, `~/${basename(defaultRoot)}`, DSH_HOME_ENV)
 }
 
 /**
