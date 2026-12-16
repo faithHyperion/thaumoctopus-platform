@@ -1,0 +1,29 @@
+# Thaumoctopus 品牌 bundle 的组合层：在所有 web bundle 层之后应用。
+# 侧栏启动器（设置 / 意见反馈）由本包的 client 半边占位。
+- insert:
+    - id: thaumoctopus-brand
+      name: '@deepseek-ai/dsh-thaumoctopus-brand'
+      # 启动器「意见反馈」跳转地址；工作台后端页面就绪后替换。
+      config:
+        feedbackUrl: https://api.thaumoctopus.com/feedback
+    - id: thaumoctopus-workbench
+      name: '@thaumoctopus/workbench'
+
+# 账号体系：关闭官方 DeepSeek 登录链路（清单见 packages/thaumoctopus/docs/account-packages.md）。
+# deepseek-account 保留：桌面端首启欢迎流程要通过它的 account RPC 读登录状态；
+# 关闭的是它的界面（ui-settings-account 同时声明 settings.launcher 槽，由本包的启动器接管）。
+# deepseek-auth 必须保留，否则 API Key 模型与联网搜索不会启动。
+- id: llm-deepseek-account
+  disabled: true
+- id: ui-settings-account
+  disabled: true
+  config:
+    step: done
+    completion: skipped
+- id: ui-account-notifications
+  disabled: true
+- id: deepseek-chat-import
+  disabled: true
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false

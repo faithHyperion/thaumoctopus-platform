@@ -1,22 +1,6 @@
 # Thaumoctopus 默认 profile 的补丁层，在所有 bundle 层之后应用。
-# Phase 1：第一方品牌插件，占住侧栏品牌 slot。
-# Workbench（Phase 2）与 Platform Bridge（Phase 3）的挂载项随后续阶段添加。
+# 品牌与账号组合由 @deepseek-ai/dsh-thaumoctopus-brand 的 bundle patch 提供，
+# 这里只挂载尚未产品化的占位插件。
 - insert:
-    - id: thaumoctopus-brand
-      name: '@thaumoctopus/brand'
     - id: thaumoctopus-workbench
       name: '@thaumoctopus/workbench'
-
-# 屏蔽 DSH 自带的 DeepSeek 引导：账号/充值欢迎窗（桌面壳）与浏览器端的
-# "添加 API Key"首启弹窗。Thaumoctopus 的账号体系接入前，这些引导对产品
-# 无意义。patch 会整体替换目标行的 config，未列出的字段回落到 schema 默认值。
-# 意见反馈的去向：默认指向 DSH 官方的飞书问卷，这里改为 Thaumoctopus 工作台
-# 后端的收集入口。占位地址待对应页面就绪后替换（schema 要求 https）。
-- id: ui-settings-account
-  config:
-    step: done
-    completion: skipped
-    contactFormUrl: https://api.thaumoctopus.com/feedback
-- id: ui-settings-models
-  config:
-    credentialOnboarding: false

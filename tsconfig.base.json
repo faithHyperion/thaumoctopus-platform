@@ -306,6 +306,12 @@
       "@deepseek-ai/dsh-agent/brand": ["./packages/core/agent/src/brand.ts"],
       "@deepseek-ai/dsh-headless/startup": ["./packages/bundle/headless/src/startup.ts"],
       "@deepseek-ai/dsh-web-app/startup": ["./packages/bundle/web-app/src/startup.ts"],
+      // Thaumoctopus packages: names diverge from their directories, so the generated
+      // aliases cannot express them; these entries are maintained by hand.
+      "@deepseek-ai/dsh-thaumoctopus-brand": ["./packages/thaumoctopus/brand/src"],
+      "@deepseek-ai/dsh-thaumoctopus-brand/*": ["./packages/thaumoctopus/brand/src/*"],
+      "@thaumoctopus/workbench": ["./packages/thaumoctopus/workbench/src"],
+      "@thaumoctopus/workbench/*": ["./packages/thaumoctopus/workbench/src/*"],
       "@deepseek-ai/dsh-client-*/client": ["./packages/client/*/src/client"],
       // One wildcard maps every @deepseek-ai/dsh-<name> to its source. Package
       // dir names are unique across groups, so first-on-disk-wins resolution is
