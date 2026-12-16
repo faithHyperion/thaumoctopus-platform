@@ -25,16 +25,15 @@ name: E2E (real DeepSeek API)
 # Historical rationale for the fork and secret policy is recorded in
 # .agents/notes/archived/testing/2026-06-19-real-api-e2e-ci.md.
 #
-# Note: scheduled triggers are auto-disabled after 60 days of repo inactivity;
-# push/pull_request/workflow_dispatch act as backstops.
+# Fork-local policy: automatic triggers (push/schedule) are disabled because
+# this fork has no DEEPSEEK_API_KEY_EXTERNAL secret configured — every run
+# hard-fails the preflight and emails failure notifications. Keep the manual
+# trigger so the suite can still be run deliberately after configuring the
+# secret. Do NOT convert pull_request to pull_request_target (key-leak vector;
+# see the security note above).
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master]
   pull_request:
-  schedule:
-    # 00:17 UTC nightly = 08:17 Asia/Shanghai — off the top-of-hour cron stampede.
-    - cron: '17 0 * * *'
 
 # Keep only the newest validation in each workflow/ref, including master
 # pushes, nightly runs, and manual dispatches.
