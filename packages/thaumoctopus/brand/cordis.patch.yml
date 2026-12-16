@@ -9,6 +9,10 @@
     - id: thaumoctopus-workbench
       name: '@thaumoctopus/workbench'
 
+# 官方品牌插件：其首页鲸鱼动画与官方侧栏标识由本包的章鱼占位替代。
+- id: ui-brand-official
+  disabled: true
+
 # 账号体系：关闭官方 DeepSeek 登录链路（清单见 packages/thaumoctopus/docs/account-packages.md）。
 # deepseek-account 保留：桌面端首启欢迎流程要通过它的 account RPC 读登录状态；
 # 关闭的是它的界面（ui-settings-account 同时声明 settings.launcher 槽，由本包的启动器接管）。
