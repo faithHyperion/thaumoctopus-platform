@@ -2,9 +2,7 @@
   "name": "@thaumoctopus/platform-bridge",
   "description": "Host bridge owning the Workbench login state and forwarding Control Plane requests",
   "version": "0.1.0",
-  "publishConfig": {
-    "registry": "http://152.136.247.136:18080"
-  },
+  "private": true,
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

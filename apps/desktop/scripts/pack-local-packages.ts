@@ -12,8 +12,8 @@ import { releaseFamily } from '../../../scripts/release/families.ts'
 import { packFamilyMembers, parsePackConcurrency } from '../../../scripts/release/pack.ts'
 import { runConcurrent } from '../../../scripts/release/process.ts'
 
-/** Private workspace package the brand bundle depends on at runtime, outside the dsh release family. */
-const WORKBENCH_FILTER = '@thaumoctopus/workbench'
+/** Private workspace packages the brand bundle depends on at runtime, outside the dsh release family. */
+const RUNTIME_PACK_FILTERS = ['@thaumoctopus/workbench', '@thaumoctopus/platform-bridge']
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
@@ -27,10 +27,12 @@ async function main(): Promise<void> {
   readClientBuildRecord(root, environment)
   const destination = resolve(root, values.out)
   const packed = await packFamilyMembers(root, releaseFamily('dsh'), destination, concurrency)
-  // The brand bundle resolves the workbench plugin from its runtime dependency, so the
-  // private workbench package must also be staged for the Desktop package closure.
-  const workbench = pnpmInvocation(['pack', `--filter=${WORKBENCH_FILTER}`, '--pack-destination', destination])
-  await runConcurrent(workbench.command, workbench.args)
+  // The brand bundle resolves its plugin dependencies from runtime dependencies, so the
+  // private packages must also be staged for the Desktop package closure.
+  for (const filter of RUNTIME_PACK_FILTERS) {
+    const pack = pnpmInvocation(['pack', `--filter=${filter}`, '--pack-destination', destination])
+    await runConcurrent(pack.command, pack.args)
+  }
   console.log(`desktop local pack: ${String(packed.length)} tarball(s) in ${destination}`)
 }
 
