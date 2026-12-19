@@ -49,7 +49,7 @@ export const NS = 'workbench'
 export const PANEL_ID = 'workbench' as MainPanelId
 
 /** Services required by the sidebar registration (cordis fiber inject). */
-export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager']
+export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.platformBridge']
 
 /**
  * Contribute the Workbench entry to the sidebar with the tile-grid page it
@@ -59,10 +59,10 @@ export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager']
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-workbench: dictionaries')
   const t = ctx.locale.bind(NS)
-  const controlPlaneUrl = (process.env.DSH_CLIENT_THAUMOCTOPUS_CONTROL_PLANE_URL ?? 'http://152.136.247.136:52001').replace(/\/+$/, '')
   const supervisor = new HostSupervisorClient(supervisorBaseUrl())
+  const controlPlaneClient = new ControlPlaneClient(ctx.remote.platformBridge)
   const catalogController = new WorkbenchCatalogController(
-    new ControlPlaneClient(controlPlaneUrl),
+    controlPlaneClient,
     (spec, options) => ctx.remote.pluginManager.installBundle(spec, options),
     // Remote validates the declared parameter count, so the optional options bag must be passed explicitly.
     () => ctx.remote.pluginManager.listBundles({}),
@@ -77,6 +77,17 @@ export function apply(ctx: ClientContext): void {
     typeof sessionStorage === 'undefined' ? undefined : sessionStorage,
   )
   const catalogFace = catalogController.face()
+
+  // The Host owns the session: open signed in when a persisted one exists.
+  const restoreSession = async (): Promise<void> => {
+    try {
+      const user = await controlPlaneClient.restore()
+      if (user !== undefined) await catalogFace.refresh()
+    } catch {
+      // A failed session read leaves the page anonymous; signing in recovers it.
+    }
+  }
+  void restoreSession()
 
   ctx.effect(() => ctx.remote.$on('plugin-manager/install-log', (chunk) => { catalogController.appendLog(chunk) }), 'ui-workbench: install logs')
   ctx.effect(() => ctx.remote.$on('plugin-manager/changed', () => { void catalogFace.refresh() }), 'ui-workbench: installed bundles')

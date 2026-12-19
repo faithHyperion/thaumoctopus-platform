@@ -23779,6 +23779,9 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      '@thaumoctopus/platform-bridge':
+        specifier: workspace:*
+        version: link:../platform-bridge
       '@thaumoctopus/workbench':
         specifier: workspace:*
         version: link:../workbench
@@ -23823,7 +23826,27 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
 
-  packages/thaumoctopus/platform-bridge: {}
+  packages/thaumoctopus/platform-bridge:
+    dependencies:
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-credentials-local':
+        specifier: workspace:*
+        version: link:../../credentials/credentials-local
 
   packages/thaumoctopus/workbench:
     devDependencies:
@@ -23863,6 +23886,9 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@thaumoctopus/platform-bridge':
+        specifier: workspace:*
+        version: link:../platform-bridge
       react:
         specifier: ^19.3.1
         version: 19.3.1

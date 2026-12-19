@@ -55,8 +55,6 @@ const child = spawn('pnpm', ['dsh', profileName], {
     ...process.env,
     DSH_HOME: home,
     DSH_CLIENT_TITLE: product.productName,
-    DSH_CLIENT_THAUMOCTOPUS_CONTROL_PLANE_URL:
-      process.env.DSH_CLIENT_THAUMOCTOPUS_CONTROL_PLANE_URL ?? 'http://152.136.247.136:52001',
     DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL: 'zxx@example.com',
     DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD: 'Octopus-Workbench-2026',
   },

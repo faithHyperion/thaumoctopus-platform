@@ -1,171 +1,98 @@
-/** Typed client for the Thaumoctopus Control Plane. */
+/** Control Plane access for the Workbench, forwarded through the Platform Bridge. */
 
-export interface ControlPlaneUser {
-  readonly id: number
-  readonly email: string
-  readonly plan: string
-  readonly role: string
-  readonly status: string
-}
+import type { Context } from '@deepseek-ai/cordis'
+// Type-only: pulls the Remote Context merge (`ctx.remote`).
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+// Type-only: pulls the Platform Bridge namespace merge (`ctx.remote.platformBridge`).
+import type {} from '@thaumoctopus/platform-bridge/remote'
+import type {
+  CatalogItem, ControlPlaneUser, InstallGrant, PluginVersionInfo,
+} from '@thaumoctopus/platform-bridge/types'
 
-export interface CatalogItem {
-  readonly pluginId: string
-  readonly packageName: string
-  readonly displayName: string
-  readonly description: string
-  readonly icon: string
-  readonly version: string
-  readonly channel: string
-  readonly minDsh: string
-  readonly categories: readonly string[]
-  readonly plans: readonly string[]
-  readonly state: string
-  readonly releaseNotes: string
-}
+export type { CatalogItem, ControlPlaneUser, InstallGrant, PluginVersionInfo }
 
-export interface InstallGrant {
-  readonly pluginId: string
-  readonly packageName: string
-  readonly version: string
-  readonly registryUrl: string
-  readonly token: string
-  readonly expiresAt: string
-  readonly expiresIn: number
-}
+/** The Platform Bridge Remote namespace as exposed on the Client Context. */
+export type PlatformBridgeRemote = Context['remote']['platformBridge']
 
-export interface PluginVersionInfo {
-  readonly version: string
-  readonly channel: string
-  readonly releaseNotes: string
-  readonly minDsh: string
-  readonly size: number
-  readonly createdAt: string
-}
-
-interface Session {
-  readonly accessToken: string
-  readonly refreshToken: string
-  readonly user: ControlPlaneUser
-}
-
-interface ErrorResponse {
-  readonly error?: { readonly message?: string }
-}
-
-const SESSION_KEY = 'thaumoctopus.workbench.session'
-
+/**
+ * Typed client for the Thaumoctopus Control Plane. The Host-side Platform
+ * Bridge owns the session and signs every request; this client only caches
+ * the signed-in user for the synchronous display reads.
+ */
 export class ControlPlaneClient {
-  private session: Session | undefined
+  private user: ControlPlaneUser | undefined
 
-  constructor(
-    private readonly baseUrl: string,
-    private readonly storage: Pick<Storage, 'getItem' | 'removeItem' | 'setItem'> | undefined
-      = typeof sessionStorage === 'undefined' ? undefined : sessionStorage,
-    private readonly fetchImpl: typeof fetch = (...arguments_) => fetch(...arguments_),
-  ) {
-    try {
-      const raw = this.storage?.getItem(SESSION_KEY)
-      if (raw !== undefined && raw !== null) this.session = JSON.parse(raw) as Session
-    } catch {
-      this.session = undefined
-      this.storage?.removeItem(SESSION_KEY)
-    }
-  }
+  constructor(private readonly bridge: PlatformBridgeRemote) {}
 
   currentUser(): ControlPlaneUser | undefined {
-    return this.session?.user
+    return this.user
   }
 
   hasSession(): boolean {
-    return this.session !== undefined
+    return this.user !== undefined
   }
 
+  /**
+   * Read the persisted Host-side session so the page can open signed in.
+   * @returns the signed-in user, or undefined when anonymous.
+   */
+  async restore(): Promise<ControlPlaneUser | undefined> {
+    const state = await this.call(() => this.bridge.getState())
+    this.user = state.user ?? undefined
+    return this.user
+  }
+
+  /**
+   * Sign in through the bridge and cache the returned user.
+   * @param email - account email.
+   * @param password - account password.
+   * @returns the signed-in user.
+   */
   async login(email: string, password: string): Promise<ControlPlaneUser> {
-    const next = await this.request<Session>('/v1/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }, false)
-    this.saveSession(next)
-    return next.user
+    const user = await this.call(() => this.bridge.login(email, password))
+    this.user = user
+    return user
   }
 
+  /**
+   * End the session on the Host and clear the cached user.
+   */
   async logout(): Promise<void> {
-    const refreshToken = this.session?.refreshToken
-    if (refreshToken !== undefined) {
-      await this.request('/v1/auth/logout', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken }),
-      }).catch(() => undefined)
-    }
-    this.clearSession()
+    await this.call(() => this.bridge.logout())
+    this.user = undefined
   }
 
+  /**
+   * List the plugin catalog.
+   * @returns the catalog entries.
+   */
   async catalog(): Promise<readonly CatalogItem[]> {
-    const answer = await this.request<{ readonly items?: readonly CatalogItem[] }>('/v1/workbench/catalog')
-    return answer.items ?? []
+    return this.call(() => this.bridge.catalog())
   }
 
+  /**
+   * List published versions of one plugin.
+   * @param pluginId - catalog plugin id.
+   * @returns the version entries.
+   */
   async pluginVersions(pluginId: string): Promise<readonly PluginVersionInfo[]> {
-    const answer = await this.request<{ readonly versions?: readonly PluginVersionInfo[] }>(
-      `/v1/workbench/plugins/${encodeURIComponent(pluginId)}/versions`,
-    )
-    return answer.versions ?? []
+    return this.call(() => this.bridge.pluginVersions(pluginId))
   }
 
+  /**
+   * Mint a short-lived registry credential for one install or update.
+   * @param pluginId - catalog plugin id.
+   * @param version - version to grant.
+   * @returns the registry grant.
+   */
   async installGrant(pluginId: string, version: string): Promise<InstallGrant> {
-    return this.request<InstallGrant>('/v1/registry/install-grants', {
-      method: 'POST',
-      body: JSON.stringify({ pluginId, version }),
-    })
+    return this.call(() => this.bridge.installGrant(pluginId, version))
   }
 
-  private async request<T>(path: string, init: RequestInit = {}, refreshOnUnauthorized = true): Promise<T> {
-    const response = await this.fetchImpl(this.baseUrl + path, {
-      ...init,
-      headers: {
-        ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(this.session === undefined ? {} : { Authorization: `Bearer ${this.session.accessToken}` }),
-        ...(init.headers ?? {}),
-      },
-    })
-    if (response.status === 401 && refreshOnUnauthorized && this.session !== undefined) {
-      await this.refresh()
-      return this.request<T>(path, init, false)
-    }
-
-    const payload = await response.json().catch(() => null) as (T & ErrorResponse) | null
-    if (!response.ok) throw new Error(payload?.error?.message ?? 'Control Plane request failed')
-    return payload as T
-  }
-
-  private async refresh(): Promise<void> {
-    const refreshToken = this.session?.refreshToken
-    if (refreshToken === undefined) {
-      this.clearSession()
-      throw new Error('The Workbench session has expired')
-    }
-    const next = await this.request<Session>('/v1/auth/refresh', {
-      method: 'POST',
-      body: JSON.stringify({ refreshToken }),
-    }, false)
-    this.saveSession(next)
-  }
-
-  private saveSession(session: Session): void {
-    this.session = session
-    try {
-      this.storage?.setItem(SESSION_KEY, JSON.stringify(session))
-    } catch {
-      // A private-mode storage failure keeps the session alive for this page only.
-    }
-  }
-
-  private clearSession(): void {
-    this.session = undefined
-    try {
-      this.storage?.removeItem(SESSION_KEY)
-    } catch {
-      // Nothing else can be done when storage is unavailable.
-    }
+  private async call<T>(invoke: () => Promise<RemoteResult<T>>): Promise<T> {
+    const result = await invoke()
+    if (!result.ok) throw new Error(result.error.message)
+    return result.value
   }
 }

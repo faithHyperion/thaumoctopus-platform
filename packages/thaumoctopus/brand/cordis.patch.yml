@@ -6,6 +6,8 @@
       # 启动器「意见反馈」跳转地址；工作台后端页面就绪后替换。
       config:
         feedbackUrl: https://api.thaumoctopus.com/feedback
+    - id: thaumoctopus-platform-bridge
+      name: '@thaumoctopus/platform-bridge'
     - id: thaumoctopus-workbench
       name: '@thaumoctopus/workbench'
 

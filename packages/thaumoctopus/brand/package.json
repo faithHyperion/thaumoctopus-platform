@@ -58,6 +58,7 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "workspace:~",
+    "@thaumoctopus/platform-bridge": "workspace:*",
     "@thaumoctopus/workbench": "workspace:*"
   },
   "files": [

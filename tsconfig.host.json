@@ -63,7 +63,7 @@
   ],
   "references": [
     { "path": "./packages/boot/remote-config" },
-    { "path": "./packages/thaumoctopus/platform-bridge" },
+    { "path": "./packages/thaumoctopus/platform-bridge/tsconfig.host.json" },
     { "path": "./packages/thaumoctopus/workbench" },
     { "path": "./packages/experimental/im-bundle" },
     { "path": "./packages/experimental/im" },

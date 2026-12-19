@@ -21,6 +21,10 @@ async function fixture() {
   }
   ctx.provide('remote', { pluginManager, $on: vi.fn(() => () => {}) })
   ctx.provide('remote.pluginManager', pluginManager)
+  // The Platform Bridge keeps the session Host-side; anonymous keeps the page at the login form.
+  ctx.provide('remote.platformBridge', {
+    getState: async () => ({ ok: true as const, value: { user: null } }),
+  })
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({ name: 'root', children: {
     'main': { kind: 'keyed', scope: 'root' },

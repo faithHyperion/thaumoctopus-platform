@@ -313,6 +313,9 @@
       "@deepseek-ai/dsh-thaumoctopus-brand/*": ["./packages/thaumoctopus/brand/src/*"],
       "@thaumoctopus/workbench": ["./packages/thaumoctopus/workbench/src"],
       "@thaumoctopus/workbench/*": ["./packages/thaumoctopus/workbench/src/*"],
+      "@thaumoctopus/platform-bridge": ["./packages/thaumoctopus/platform-bridge/src"],
+      "@thaumoctopus/platform-bridge/client": ["./packages/thaumoctopus/platform-bridge/src/client/index.ts"],
+      "@thaumoctopus/platform-bridge/types": ["./packages/thaumoctopus/platform-bridge/src/types.ts"],
       "@deepseek-ai/dsh-client-*/client": ["./packages/client/*/src/client"],
       // One wildcard maps every @deepseek-ai/dsh-<name> to its source. Package
       // dir names are unique across groups, so first-on-disk-wins resolution is

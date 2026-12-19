@@ -1,6 +1,4 @@
 # Thaumoctopus 默认 profile 的补丁层，在所有 bundle 层之后应用。
-# 品牌与账号组合由 @deepseek-ai/dsh-thaumoctopus-brand 的 bundle patch 提供，
-# 这里只挂载尚未产品化的占位插件。
-- insert:
-    - id: thaumoctopus-workbench
-      name: '@thaumoctopus/workbench'
+# 品牌、工作台与平台桥的挂载均由 @deepseek-ai/dsh-thaumoctopus-brand 的
+# bundle patch 提供，这里暂无 profile 级补丁。
+[]
