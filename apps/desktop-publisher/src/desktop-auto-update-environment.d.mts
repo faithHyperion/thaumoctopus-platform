@@ -79,6 +79,25 @@ export function desktopUpdateMetadataFilename(
   channel?: 'nightly' | 'stable' | 'develop',
 ): string
 
+/** Environment variable that points a packaged client at an externally hosted generic update feed. */
+export const DESKTOP_EXTERNAL_UPDATE_ORIGIN: 'DSH_DESKTOP_UPDATE_ORIGIN'
+
+/** Externally hosted generic update feed for deployments that manage their own artifacts. */
+export interface DesktopExternalUpdateConfig {
+  readonly url: string
+  readonly channel: 'nightly' | 'stable' | 'develop'
+}
+
+/**
+ * Resolve an externally hosted generic update feed, or undefined when the variable is unset.
+ * @param env Packaging environment.
+ * @returns Feed base URL and channel, or undefined.
+ * @throws When the configured value is not an absolute HTTPS URL without credentials, query, or fragment.
+ */
+export function resolveDesktopExternalUpdateConfig(
+  env: NodeJS.ProcessEnv,
+): DesktopExternalUpdateConfig | undefined
+
 /**
  * Resolve the public updater URL and object prefixes for one release target.
  * @param env - Packaging or upload environment.

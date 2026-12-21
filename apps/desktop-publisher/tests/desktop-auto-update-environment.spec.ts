@@ -6,6 +6,7 @@ import {
   resolveDesktopAutoUpdateConfig,
   resolveDesktopAutoUpdateEnvironment,
   resolveDesktopAutoUpdateTarget,
+  resolveDesktopExternalUpdateConfig,
   resolveDesktopUploadConfig,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
@@ -163,4 +164,33 @@ it.each(['stable', 'develop', 'nightly'] as const)('isolates %s binaries while p
     expect(desktopUpdateMetadataFilename('1.2.3-rc.5', platform, channel))
       .toBe(`${channel}${platform === 'darwin' ? '-mac' : ''}.yml`)
   }
+})
+
+describe('desktop external update feed', () => {
+  it.each([undefined, '', '   '])('omits the external feed when %j', (origin) => {
+    expect(resolveDesktopExternalUpdateConfig({ DSH_DESKTOP_UPDATE_ORIGIN: origin })).toBeUndefined()
+  })
+
+  it('normalizes the feed URL to a trailing slash and keeps the selected channel', () => {
+    expect(resolveDesktopExternalUpdateConfig({ DSH_DESKTOP_UPDATE_ORIGIN: 'https://updates.example.com/desktop/feed' })).toEqual({
+      url: 'https://updates.example.com/desktop/feed/',
+      channel: 'stable',
+    })
+    expect(resolveDesktopExternalUpdateConfig({ DSH_DESKTOP_UPDATE_ORIGIN: 'https://updates.example.com/desktop/feed/',
+      DSH_DESKTOP_UPDATE_CHANNEL: 'develop' })).toEqual({
+      url: 'https://updates.example.com/desktop/feed/',
+      channel: 'develop',
+    })
+  })
+
+  it.each(['http://updates.example.com/desktop/feed/', 'ftp://updates.example.com/desktop/feed/',
+    'https://user@updates.example.com/desktop/feed/', 'https://updates.example.com/desktop/feed/?channel=stable',
+    'https://updates.example.com/desktop/feed/#stable', 'not-a-url'])('rejects external feed URL %j', (url) => {
+    expect(() => resolveDesktopExternalUpdateConfig({ DSH_DESKTOP_UPDATE_ORIGIN: url })).toThrow(/DSH_DESKTOP_UPDATE_ORIGIN/u)
+  })
+
+  it('rejects an invalid channel alongside a valid feed URL', () => {
+    expect(() => resolveDesktopExternalUpdateConfig({ DSH_DESKTOP_UPDATE_ORIGIN: 'https://updates.example.com/desktop/feed/',
+      DSH_DESKTOP_UPDATE_CHANNEL: 'latest' })).toThrow(/channel/u)
+  })
 })

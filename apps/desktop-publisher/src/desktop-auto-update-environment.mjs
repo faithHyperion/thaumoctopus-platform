@@ -152,6 +152,35 @@ function httpsOrigin(value, name) {
   return parsed.origin
 }
 
+/** Environment variable that points a packaged client at an externally hosted generic update feed. */
+export const DESKTOP_EXTERNAL_UPDATE_ORIGIN = 'DSH_DESKTOP_UPDATE_ORIGIN'
+
+/**
+ * Resolve an externally hosted generic update feed for deployments that manage their own artifacts.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @returns {{ url: string, channel: 'nightly' | 'stable' | 'develop' } | undefined} Feed base URL and channel, or undefined when the variable is unset.
+ * @throws {Error} When the configured value is not an absolute HTTPS URL without credentials, query, or fragment.
+ */
+export function resolveDesktopExternalUpdateConfig(env) {
+  const value = env[DESKTOP_EXTERNAL_UPDATE_ORIGIN]?.trim()
+  if (value === undefined || value === '') return undefined
+  let parsed
+  try {
+    parsed = new URL(value)
+  }
+  catch {
+    throw new Error(`desktop auto-update: ${DESKTOP_EXTERNAL_UPDATE_ORIGIN} must be an absolute HTTPS URL`)
+  }
+  if (parsed.protocol !== 'https:'
+    || parsed.username !== ''
+    || parsed.password !== ''
+    || parsed.search !== ''
+    || parsed.hash !== '') {
+    throw new Error(`desktop auto-update: ${DESKTOP_EXTERNAL_UPDATE_ORIGIN} must be an absolute HTTPS URL without credentials, query, or fragment`)
+  }
+  return { url: parsed.href.endsWith('/') ? parsed.href : `${parsed.href}/`, channel: resolveDesktopUpdateChannel(env) }
+}
+
 /**
  * Resolve the public updater URL and object prefixes for one release target.
  * @param {NodeJS.ProcessEnv} env - Packaging or upload environment.
