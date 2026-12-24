@@ -141,14 +141,10 @@ export class PlatformBridge extends TypertRemoteService {
 
   private async request<T>(path: string, init: RequestInit = {}, refreshOnUnauthorized = true): Promise<T> {
     const session = await this.readSession()
-    const response = await fetch(this.controlPlaneUrl + path, {
-      ...init,
-      headers: {
-        ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(session === undefined ? {} : { Authorization: `Bearer ${session.accessToken}` }),
-        ...(init.headers ?? {}),
-      },
-    })
+    const headers = new Headers(init.headers)
+    if (init.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+    if (session !== undefined && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${session.accessToken}`)
+    const response = await fetch(this.controlPlaneUrl + path, { ...init, headers })
     if (response.status === 401 && refreshOnUnauthorized && session !== undefined) {
       await this.refresh(session)
       return this.request<T>(path, init, false)
@@ -183,7 +179,7 @@ export class PlatformBridge extends TypertRemoteService {
   }
 
   private async writeSession(session: PlatformBridgeSession): Promise<void> {
-    await this.ctx.credentials.modifyRecord(SESSION_KEY, async () => ({ kind: 'grant' as const, payload: session }))
+    await this.ctx.credentials.modifyRecord(SESSION_KEY, () => Promise.resolve({ kind: 'grant' as const, payload: session }))
   }
 }
 

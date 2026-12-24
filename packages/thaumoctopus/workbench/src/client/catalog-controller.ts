@@ -453,7 +453,7 @@ export class WorkbenchCatalogController {
         saveExact: true,
         requestId,
       })
-      if (await this.checkPendingBuildsInstall(item.pluginId, requestId, 'install', result, {
+      if (this.checkPendingBuildsInstall(item.pluginId, requestId, 'install', result, {
         kind: 'install',
         spec: `${grant.packageName}@${grant.version}`,
         registry: grant.registryUrl,
@@ -496,7 +496,7 @@ export class WorkbenchCatalogController {
         restoreAuthToken: restoreGrant.token,
         requestId,
       })
-      if (await this.checkPendingBuildsUpdate(item.pluginId, requestId, answer, item.packageName, item.version, {
+      if (this.checkPendingBuildsUpdate(item.pluginId, requestId, answer, item.packageName, item.version, {
         registry: targetGrant.registryUrl,
         authToken: targetGrant.token,
         restoreAuthToken: restoreGrant.token,
@@ -551,7 +551,8 @@ export class WorkbenchCatalogController {
           const result = await this.installBundle(retry.spec, options)
           if (result.ok && result.value.error?.code === 'stale-approval') {
             // The scripts were already decided; retry once without approval to refresh the pending list.
-            return this.refreshPendingBuildsInstall(pending.pluginId, retry)
+            await this.refreshPendingBuildsInstall(pending.pluginId, retry)
+            return
           }
           this.settleCallResult(pending.pluginId, pending.operationType, result)
           await this.syncInstalledStates()
@@ -571,7 +572,8 @@ export class WorkbenchCatalogController {
           }
           const answer = await this.updateBundle(retry.name, retry.version, options)
           if (answer.ok && answer.value?.result.error?.code === 'stale-approval') {
-            return this.refreshPendingBuildsUpdate(pending.pluginId, retry)
+            await this.refreshPendingBuildsUpdate(pending.pluginId, retry)
+            return
           }
           if (!answer.ok || answer.value === undefined) {
             throw new Error(answer.error?.message ?? 'The plugin update failed')
@@ -613,6 +615,7 @@ export class WorkbenchCatalogController {
         [pending.pluginId]: { type: pending.operationType, phase: 'failed' },
       },
     })
+    await Promise.resolve()
   }
 
   private async setEnabled(item: CatalogItem, enabled: boolean): Promise<void> {
@@ -713,13 +716,13 @@ export class WorkbenchCatalogController {
   }
 
   /** True when the result carried scripts awaiting approval (state surfaced to the UI). */
-  private async checkPendingBuildsInstall(
+  private checkPendingBuildsInstall(
     pluginId: string,
     requestId: PluginInstallRequestId,
     operationType: 'install' | 'update',
     result: InstallBundleResult,
     retry: BuildApprovalRetry,
-  ): Promise<boolean> {
+  ): boolean {
     if (!result.ok) return false
     const pending = result.value.pendingBuilds
     if (pending === undefined || pending.length === 0) return false
@@ -734,14 +737,14 @@ export class WorkbenchCatalogController {
   }
 
   /** True when the update's inner result carried scripts awaiting approval (state surfaced to the UI). */
-  private async checkPendingBuildsUpdate(
+  private checkPendingBuildsUpdate(
     pluginId: string,
     requestId: PluginInstallRequestId,
     answer: RemoteUpdateResult,
     _name: string,
     _version: string,
     retryPartial: { registry?: string; authToken?: string; restoreAuthToken?: string },
-  ): Promise<boolean> {
+  ): boolean {
     if (!answer.ok || answer.value === undefined) return false
     const pending = answer.value.result.pendingBuilds
     if (pending === undefined || pending.length === 0) return false
@@ -774,7 +777,7 @@ export class WorkbenchCatalogController {
         requestId,
       }
       const result = await this.installBundle(retry.spec, options)
-      if (await this.checkPendingBuildsInstall(pluginId, requestId, 'install', result, retry)) {
+      if (this.checkPendingBuildsInstall(pluginId, requestId, 'install', result, retry)) {
         return
       }
       this.settleCallResult(pluginId, 'install', result)
@@ -803,7 +806,7 @@ export class WorkbenchCatalogController {
         ...(retry.authToken === undefined ? {} : { authToken: retry.authToken }),
         ...(retry.restoreAuthToken === undefined ? {} : { restoreAuthToken: retry.restoreAuthToken }),
       }
-      if (await this.checkPendingBuildsUpdate(pluginId, requestId, answer, retry.name, retry.version, retryPartial)) {
+      if (this.checkPendingBuildsUpdate(pluginId, requestId, answer, retry.name, retry.version, retryPartial)) {
         return
       }
       if (!answer.ok || answer.value === undefined) {

@@ -53,7 +53,7 @@
   },
   "linux:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness" },
+      { "label": "关于 Thaumoctopus" },
       { "type": "separator" }
     ],
     "options": {
@@ -66,7 +66,7 @@
   },
   "linux:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness" },
+      { "label": "About Thaumoctopus" },
       { "type": "separator" }
     ],
     "options": {

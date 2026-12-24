@@ -32,10 +32,10 @@ async function fixture(responder: (captured: Captured) => Response) {
   await credentials
   const requests: Captured[] = []
   const fetchMock = vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
-    const headers = init.headers as Record<string, string> | undefined
+    const headers = new Headers(init.headers)
     const captured: Captured = {
-      url: String(input),
-      authorization: headers?.Authorization,
+      url: String(input instanceof Request ? input.url : input),
+      authorization: headers.get('Authorization') ?? undefined,
       body: typeof init.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : undefined,
     }
     requests.push(captured)
@@ -81,7 +81,7 @@ it('logout ends the server session and drops the stored record', async () => {
   await bridge.login('admin@example.com', 'secret')
   await bridge.logout()
   expect(requests.at(-1)).toMatchObject({ url: 'http://control.test/v1/auth/logout', body: { refreshToken: 'refresh-1' } })
-  expect(await ctx.credentials.readRecord(SESSION_KEY)).toBeNull()
+  expect(await ctx.credentials.readRecord(SESSION_KEY)).toBeUndefined()
   expect(await bridge.getState()).toEqual({ user: null })
 })
 

@@ -1,5 +1,5 @@
 /** Control Plane sign-in and the plugin catalog shown on the Workbench page. */
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   IconCloseOutlineRegular,
   IconCordisPluginOutlineRegular,
@@ -54,6 +54,8 @@ export function WorkbenchCatalog({
   useEffect(() => { void refresh() }, [refresh])
 
   const pending = state.pendingApproval
+
+  const closeDetails = useCallback(() => { void select(undefined) }, [select])
 
   const categories = useMemo(() => {
     const values = new Set<string>()
@@ -287,7 +289,7 @@ export function WorkbenchCatalog({
                 <PluginDetails
                   item={selectedItem}
                   state={state}
-                  onClose={() => { void select(undefined) }}
+                  onClose={closeDetails}
                   t={t}
                 />
               )}

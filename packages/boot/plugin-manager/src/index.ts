@@ -1493,6 +1493,7 @@ export class PluginManager extends TypertRemoteService {
         importers?: { '.': { dependencies?: Record<string, { specifier?: string }> } }
       }
       : undefined
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- parsed YAML lockfile is untrusted and can lack importers
     const lockfileSpecifier = lockfile?.importers?.['.']?.dependencies?.[name]?.specifier
     if (current !== undefined && (lockfileSpecifier === undefined || lockfileSpecifier === current)) return
     const requestedRange = parsed.range !== undefined && semver.validRange(parsed.range) !== null ? parsed.range : undefined
@@ -1531,11 +1532,13 @@ export class PluginManager extends TypertRemoteService {
     } catch {
       return
     }
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- parsed YAML lockfile is untrusted and can lack importers
     const resolved = lockfile.importers?.['.']?.dependencies
     if (resolved === undefined) return
     const dependencies = { ...manifest.dependencies }
     let changed = false
     for (const [name, entry] of Object.entries(resolved)) {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- lockfile entries come from untrusted YAML and can be null
       const specifier = entry?.specifier
       if (typeof specifier !== 'string' || dependencies[name] === specifier) continue
       dependencies[name] = specifier

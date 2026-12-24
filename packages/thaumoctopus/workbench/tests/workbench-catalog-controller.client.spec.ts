@@ -66,6 +66,7 @@ function memoryStorage(): Pick<Storage, 'getItem' | 'removeItem' | 'setItem'> {
 }
 
 it('remembers installed versions after refresh and updates with two scoped grants', async () => {
+  const installGrant = vi.fn(async (_pluginId: string, version: string) => grant(version))
   const client = {
     hasSession: () => true,
     currentUser: () => USER,
@@ -73,7 +74,7 @@ it('remembers installed versions after refresh and updates with two scoped grant
     pluginVersions: vi.fn(async (): Promise<readonly PluginVersionInfo[]> => [{
       version: '1.2.0', channel: 'stable', releaseNotes: 'Installed', minDsh: '>=0.2.2-alpha.2', size: 316, createdAt: '2026-11-06T02:45:07Z',
     }]),
-    installGrant: vi.fn(async (_pluginId: string, version: string) => grant(version)),
+    installGrant,
   } as unknown as ControlPlaneClient
   let installedVersion = '1.1.0'
   const listBundles = vi.fn(async () => ({
@@ -107,13 +108,13 @@ it('remembers installed versions after refresh and updates with two scoped grant
   await vi.waitFor(() => {
     expect(face.hooks.catalog.getSnapshot().installedStates[ITEM.packageName]?.version).toBe('1.2.0')
   })
-  expect(client.installGrant).toHaveBeenNthCalledWith(1, 'legal', '1.2.0')
-  expect(client.installGrant).toHaveBeenNthCalledWith(2, 'legal', '1.1.0')
+  expect(installGrant.mock.calls[0]).toEqual(['legal', '1.2.0'])
+  expect(installGrant.mock.calls[1]).toEqual(['legal', '1.1.0'])
   expect(updateBundle).toHaveBeenCalledWith('@thaumoctopus/plugin-legal', '1.2.0', {
     registry: 'http://localhost:18080/registry/',
     authToken: 'grant-token-1.2.0',
     restoreAuthToken: 'grant-token-1.1.0',
-    requestId: expect.any(String),
+    requestId: expect.any(String) as string,
   })
 })
 
@@ -400,7 +401,7 @@ it('install failing with pendingBuilds enters build-approval instead of a generi
     pluginId: ITEM.pluginId,
     operationType: 'install',
     pendingBuilds: BUILDS,
-    requestId: expect.any(String),
+    requestId: expect.any(String) as string,
     retry: {
       kind: 'install',
       spec: `${grant(ITEM.version).packageName}@${grant(ITEM.version).version}`,
