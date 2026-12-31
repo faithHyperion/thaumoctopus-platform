@@ -1,5 +1,5 @@
 /** Control Plane sign-in and the plugin catalog shown on the Workbench page. */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   IconCloseOutlineRegular,
   IconCordisPluginOutlineRegular,
@@ -8,7 +8,6 @@ import {
   IconFolderOpenOutlineRegular,
   IconPauseOutlineRegular,
   IconPlayOutlineRegular,
-  IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
   IconTrashOutlineRegular,
   IconUserOutlineRegular,
@@ -18,6 +17,7 @@ import type { CatalogItem } from './control-plane.ts'
 import type {
   WorkbenchCatalogState, WorkbenchOperationState, WorkbenchPackageAction,
 } from './catalog-controller.ts'
+import { RegisterForm } from './RegisterForm.tsx'
 import css from './WorkbenchPage.module.css'
 
 interface WorkbenchCatalogProps extends PropsLocale<'workbench'> {
@@ -25,8 +25,6 @@ interface WorkbenchCatalogProps extends PropsLocale<'workbench'> {
   readonly openablePluginIds: ReadonlySet<string>
   readonly openTile: (pluginId: string) => void
   readonly login: (email: string, password: string) => Promise<void>
-  readonly logout: () => Promise<void>
-  readonly refresh: () => Promise<void>
   readonly install: (item: CatalogItem) => Promise<void>
   readonly update: (item: CatalogItem) => Promise<void>
   readonly confirmRestart: (item: CatalogItem) => Promise<void>
@@ -41,21 +39,21 @@ const DEFAULT_EMAIL = process.env.DSH_CLIENT_THAUMOCTOPUS_DEFAULT_EMAIL ?? ''
 const DEFAULT_PASSWORD = process.env.DSH_CLIENT_THAUMOCTOPUS_DEFAULT_PASSWORD ?? ''
 
 export function WorkbenchCatalog({
-  useCatalog, openablePluginIds, openTile, login, logout, refresh, install, update, confirmRestart, setEnabled,
+  useCatalog, openablePluginIds, openTile, login, install, update, confirmRestart, setEnabled,
   uninstall, select, approveBuilds, cancelBuilds, t,
 }: WorkbenchCatalogProps) {
   const state = useCatalog(snapshot => snapshot)
   const [email, setEmail] = useState(DEFAULT_EMAIL)
   const [password, setPassword] = useState(DEFAULT_PASSWORD)
+  const [authView, setAuthView] = useState<'login' | 'register'>('login')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('all')
   const [failedIcons, setFailedIcons] = useState<ReadonlySet<string>>(new Set())
 
-  useEffect(() => { void refresh() }, [refresh])
-
   const pending = state.pendingApproval
 
   const closeDetails = useCallback(() => { void select(undefined) }, [select])
+  const backToLogin = useCallback(() => { setAuthView('login') }, [])
 
   const categories = useMemo(() => {
     const values = new Set<string>()
@@ -89,57 +87,51 @@ export function WorkbenchCatalog({
       <div className={css.catalogHeader}>
         <h2 className={css.catalogTitle} id="workbench-catalog-title">
           <IconCordisPluginOutlineRegular size={16} />
-          <span>{t('catalogTitle')}</span>
+          <span>{t('storeTitle')}</span>
         </h2>
-        {state.user !== undefined && (
-          <div className={css.catalogAccount}>
-            <span className={css.accountLabel}>
-              <IconUserOutlineRegular size={14} />
-              <span>{state.user.email}</span>
-            </span>
-            <span className={css.planTag}>{state.user.plan}</span>
-            <button type="button" className={css.catalogAction} onClick={() => { void refresh() }}>
-              <IconRefreshOutlineRegular size={14} />
-              <span>{t('refresh')}</span>
-            </button>
-            <button type="button" className={css.catalogAction} onClick={() => { void logout() }}>
-              <span>{t('signOut')}</span>
-            </button>
-          </div>
-        )}
       </div>
 
       {state.message !== undefined && <p className={css.catalogMessage} role="alert">{state.message}</p>}
 
       {state.user === undefined
-        ? (
-          <form
-            className={css.loginForm}
-            onSubmit={(event) => {
-              event.preventDefault()
-              void login(email, password)
-            }}
-          >
-            <label>
-              <span>{t('email')}</span>
-              <input type="email" value={email} onChange={(event) => { setEmail(event.target.value) }} required />
-            </label>
-            <label>
-              <span>{t('password')}</span>
-              <input
-                type="password"
-                value={password}
-                onChange={(event) => { setPassword(event.target.value) }}
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <button className={css.loginButton} type="submit" disabled={state.status === 'loading'}>
-              <IconUserOutlineRegular size={14} />
-              <span>{state.status === 'loading' ? t('loading') : t('signIn')}</span>
-            </button>
-          </form>
-        )
+        ? authView === 'login'
+          ? (
+            <>
+              <form
+                className={css.loginForm}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void login(email, password)
+                }}
+              >
+                <label>
+                  <span>{t('email')}</span>
+                  <input type="email" value={email} onChange={(event) => { setEmail(event.target.value) }} required />
+                </label>
+                <label>
+                  <span>{t('password')}</span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => { setPassword(event.target.value) }}
+                    autoComplete="current-password"
+                    required
+                  />
+                </label>
+                <button className={css.loginButton} type="submit" disabled={state.status === 'loading'}>
+                  <IconUserOutlineRegular size={14} />
+                  <span>{state.status === 'loading' ? t('loading') : t('signIn')}</span>
+                </button>
+              </form>
+              <p className={css.registerHint}>
+                <span>{t('noAccountPrompt')}</span>
+                <button type="button" className={css.linkButton} onClick={() => { setAuthView('register') }}>
+                  <span>{t('register')}</span>
+                </button>
+              </p>
+            </>
+          )
+          : <RegisterForm t={t} onBack={backToLogin} />
         : state.status === 'loading'
           ? <p className={css.catalogHint}>{t('loading')}</p>
           : (

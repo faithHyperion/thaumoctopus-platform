@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IconChevronLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkbenchPageComponentProps } from './contract/slots.ts'
+import { AccountPanel } from './AccountPanel.tsx'
 import { WorkbenchCatalog } from './WorkbenchCatalog.tsx'
 import css from './WorkbenchPage.module.css'
 
@@ -26,6 +27,7 @@ export function WorkbenchPage({
   uninstall, select, approveBuilds, cancelBuilds, t,
 }: WorkbenchPageComponentProps) {
   const tiles = useTiles(snapshot => snapshot)
+  const catalog = useCatalog(snapshot => snapshot)
   const openablePluginIds = useMemo(() => new Set(tiles.map(tile => tile.id)), [tiles])
   const [openId, setOpenId] = useState<string | undefined>(undefined)
   const open = openId === undefined ? undefined : tiles.find(tile => tile.id === openId)
@@ -35,6 +37,8 @@ export function WorkbenchPage({
   useEffect(() => {
     if (openId !== undefined && !tiles.some(tile => tile.id === openId)) setOpenId(undefined)
   }, [tiles, openId])
+  // Load (or reload) the Control Plane catalog when the page opens.
+  useEffect(() => { void refresh() }, [refresh])
 
   if (open !== undefined) {
     return (
@@ -58,13 +62,20 @@ export function WorkbenchPage({
         <h1 className={css.title}>{t('panel')}</h1>
         <p className={css.intro}>{t('intro')}</p>
       </header>
+      {catalog.user !== undefined && (
+        <AccountPanel
+          user={catalog.user}
+          loading={catalog.status === 'loading'}
+          logout={logout}
+          refresh={refresh}
+          t={t}
+        />
+      )}
       <WorkbenchCatalog
         useCatalog={useCatalog}
         openablePluginIds={openablePluginIds}
         openTile={setOpenId}
         login={login}
-        logout={logout}
-        refresh={refresh}
         install={install}
         update={update}
         confirmRestart={confirmRestart}
